@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电子阅读器</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app">
+        <header id="header">
+            <h1>📚 电子阅读器</h1>
+            <div class="header-actions">
+                <button id="btn-library" class="btn-icon">📖 我的书架</button>
+                <button id="btn-history" class="btn-icon">📋 阅读记录</button>
+                <button id="btn-settings" class="btn-icon">⚙️ 设置</button>
+            </div>
+        </header>
+
+        <div id="bookshelf-view" class="view active">
+            <div class="view-header">
+                <h2>我的书架</h2>
+                <button id="btn-upload" class="btn-primary">📤 上传书籍</button>
+            </div>
+            <div id="bookshelf-list" class="bookshelf">
+                <div class="empty-state">
+                    <p>书架空空如也，快去上传书籍吧！</p>
+                    <button id="btn-upload-empty" class="btn-primary">📤 上传第一本书</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="reader-view" class="view">
+            <div id="reader-header" class="reader-header">
+                <button id="btn-back" class="btn-icon">← 返回</button>
+                <span id="reader-title" class="reader-title"></span>
+                <span id="reader-chapter" class="reader-chapter"></span>
+            </div>
+            <div id="reader-container">
+                <div id="reader-content"></div>
+            </div>
+            <div id="reading-controls">
+                <div class="progress-bar">
+                    <input type="range" id="progress-slider" min="0" max="100" value="0">
+                    <span id="progress-text">0%</span>
+                </div>
+                <div class="control-buttons">
+                    <button id="btn-back-library" class="btn-icon">🏠</button>
+                    <button id="btn-prev" class="btn-icon">◀</button>
+                    <button id="btn-play" class="btn-icon play-btn">▶️</button>
+                    <button id="btn-next" class="btn-icon">▶</button>
+                    <button id="btn-chapters" class="btn-icon">📑</button>
+                    <button id="btn-reader-settings" class="btn-icon">Aa</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="history-view" class="view">
+            <div class="view-header">
+                <h2>阅读记录</h2>
+                <button id="btn-clear-history" class="btn-secondary">清空记录</button>
+            </div>
+            <div id="history-list" class="history-list"></div>
+        </div>
+    </div>
+
+    <div id="chapter-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>章节列表</h3>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div id="chapter-list" class="chapter-list"></div>
+        </div>
+    </div>
+
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>阅读设置</h3>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="settings-group">
+                <label>字体大小</label>
+                <div class="font-size-controls">
+                    <button id="btn-font-decrease" class="btn-icon">-</button>
+                    <span id="font-size-display">16px</span>
+                    <button id="btn-font-increase" class="btn-icon">+</button>
+                </div>
+                <input type="range" id="font-size-slider" min="12" max="32" value="16">
+            </div>
+            <div class="settings-group">
+                <label>行间距</label>
+                <input type="range" id="line-height-slider" min="1.2" max="2.5" step="0.1" value="1.8">
+            </div>
+            <div class="settings-group">
+                <label>翻页方式</label>
+                <div class="radio-group">
+                    <label><input type="radio" name="page-mode" value="scroll" checked> 滚动</label>
+                    <label><input type="radio" name="page-mode" value="page"> 翻页</label>
+                </div>
+            </div>
+            <div class="settings-group">
+                <label>自动播放速度</label>
+                <input type="range" id="auto-play-speed" min="500" max="3000" step="100" value="1500">
+                <span id="speed-display">1.5秒/页</span>
+            </div>
+            <div class="settings-group">
+                <label>阅读主题</label>
+                <div class="theme-options">
+                    <button class="theme-btn" data-theme="light" style="background: #fff; color: #333;">白天</button>
+                    <button class="theme-btn" data-theme="dark" style="background: #1a1a1a; color: #ccc;">夜间</button>
+                    <button class="theme-btn" data-theme="sepia" style="background: #f4ecd8; color: #5c4b37;">护眼</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="file-input" accept=".txt,.epub" style="display: none;">
+
+    <script src="js/storage.js"></script>
+    <script src="js/parser.js"></script>
+    <script src="js/reader.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
