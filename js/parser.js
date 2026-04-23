@@ -15,18 +15,205 @@ const Parser = {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             
-            reader.onload = (e) => {
-                const content = e.target.result;
-                const book = this.parseTxtContent(content, file.name);
-                resolve(book);
+            reader.onload = async (e) => {
+                try {
+                    const arrayBuffer = e.target.result;
+                    const content = await this.decodeTextWithEncoding(arrayBuffer, file);
+                    const book = this.parseTxtContent(content, file.name);
+                    resolve(book);
+                } catch (err) {
+                    reject(err);
+                }
             };
             
             reader.onerror = () => {
                 reject(new Error('文件读取失败'));
             };
             
-            reader.readAsText(file, 'UTF-8');
+            reader.readAsArrayBuffer(file);
         });
+    },
+
+    async decodeTextWithEncoding(arrayBuffer, file) {
+        const detectedEncoding = await this.detectEncoding(arrayBuffer, file);
+        console.log('检测到的编码:', detectedEncoding);
+        
+        try {
+            const decoder = new TextDecoder(detectedEncoding, { fatal: false });
+            let decoded = decoder.decode(arrayBuffer);
+            
+            decoded = this.fixDecodingIssues(decoded);
+            
+            if (this.hasGarbledText(decoded)) {
+                console.log('尝试使用其他编码...');
+                const altEncodings = ['GB18030', 'GBK', 'GB2312', 'UTF-8', 'BIG5'];
+                for (const enc of altEncodings) {
+                    if (enc === detectedEncoding) continue;
+                    try {
+                        const altDecoder = new TextDecoder(enc, { fatal: false });
+                        const altDecoded = altDecoder.decode(arrayBuffer);
+                        const fixedAlt = this.fixDecodingIssues(altDecoded);
+                        if (!this.hasGarbledText(fixedAlt)) {
+                            console.log('使用替代编码成功:', enc);
+                            return fixedAlt;
+                        }
+                    } catch (e) {
+                        continue;
+                    }
+                }
+            }
+            
+            return decoded;
+        } catch (e) {
+            console.warn('解码失败，尝试默认UTF-8:', e);
+            try {
+                const fallbackDecoder = new TextDecoder('UTF-8', { fatal: false });
+                return fallbackDecoder.decode(arrayBuffer);
+            } catch (e2) {
+                throw new Error('无法解码文件，请检查文件编码');
+            }
+        }
+    },
+
+    async detectEncoding(arrayBuffer, file) {
+        const bytes = new Uint8Array(arrayBuffer);
+        const sampleSize = Math.min(bytes.length, 10000);
+        
+        if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+            return 'UTF-8';
+        }
+        if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+            return 'UTF-16BE';
+        }
+        if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+            return 'UTF-16LE';
+        }
+        
+        let hasHighByte = false;
+        let gbkScore = 0;
+        let utf8Score = 0;
+        let asciiScore = 0;
+        
+        let i = 0;
+        while (i < sampleSize) {
+            const b = bytes[i];
+            
+            if (b <= 0x7F) {
+                asciiScore++;
+                i++;
+            } else {
+                hasHighByte = true;
+                
+                if ((b >= 0x81 && b <= 0xFE) && (i + 1 < sampleSize)) {
+                    const b2 = bytes[i + 1];
+                    if ((b2 >= 0x40 && b2 <= 0x7E) || (b2 >= 0x80 && b2 <= 0xFE)) {
+                        gbkScore++;
+                        i += 2;
+                        continue;
+                    }
+                }
+                
+                if ((b & 0xE0) === 0xC0 && (i + 1 < sampleSize)) {
+                    const b2 = bytes[i + 1];
+                    if ((b2 & 0xC0) === 0x80) {
+                        utf8Score++;
+                        i += 2;
+                        continue;
+                    }
+                }
+                
+                if ((b & 0xF0) === 0xE0 && (i + 2 < sampleSize)) {
+                    const b2 = bytes[i + 1];
+                    const b3 = bytes[i + 2];
+                    if ((b2 & 0xC0) === 0x80 && (b3 & 0xC0) === 0x80) {
+                        utf8Score++;
+                        i += 3;
+                        continue;
+                    }
+                }
+                
+                i++;
+            }
+        }
+        
+        if (!hasHighByte) {
+            return 'UTF-8';
+        }
+        
+        const fileName = file.name.toLowerCase();
+        if (fileName.includes('gbk') || fileName.includes('gb2312') || fileName.includes('gb18030')) {
+            return 'GB18030';
+        }
+        if (fileName.includes('utf8') || fileName.includes('utf-8')) {
+            return 'UTF-8';
+        }
+        
+        console.log('编码检测分数 - GBK:', gbkScore, 'UTF-8:', utf8Score);
+        
+        if (gbkScore > utf8Score * 2) {
+            return 'GB18030';
+        }
+        
+        if (utf8Score > gbkScore * 2) {
+            return 'UTF-8';
+        }
+        
+        try {
+            const utf8Decoder = new TextDecoder('UTF-8', { fatal: true });
+            utf8Decoder.decode(arrayBuffer.slice(0, Math.min(10000, arrayBuffer.length)));
+            return 'UTF-8';
+        } catch (e) {
+            return 'GB18030';
+        }
+    },
+
+    fixDecodingIssues(text) {
+        text = text.replace(/\r\n/g, '\n');
+        text = text.replace(/\r/g, '\n');
+        
+        text = text.replace(/\u0000/g, '');
+        text = text.replace(/\uFFFD/g, '');
+        
+        text = text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+        
+        text = text.split('\n').map(line => {
+            return line.trimEnd();
+        }).join('\n');
+        
+        text = text.replace(/\n{3,}/g, '\n\n');
+        
+        return text;
+    },
+
+    hasGarbledText(text) {
+        const garbledPatterns = [
+            /[����]/,
+            /[\u0080-\u009F]/,
+            /[àáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ]/i,
+            /Ã[¡-¿]/,
+            /[À-ß][a-z]/
+        ];
+        
+        let garbledCount = 0;
+        for (const pattern of garbledPatterns) {
+            const matches = text.match(pattern);
+            if (matches) {
+                garbledCount += matches.length;
+            }
+        }
+        
+        const chinesePattern = /[\u4e00-\u9fa5]/g;
+        const chineseMatches = text.match(chinesePattern);
+        const chineseCount = chineseMatches ? chineseMatches.length : 0;
+        
+        if (chineseCount === 0) {
+            return false;
+        }
+        
+        const garbledRatio = garbledCount / chineseCount;
+        console.log('乱码检测 - 乱码字符:', garbledCount, '中文字符:', chineseCount, '比例:', garbledRatio);
+        
+        return garbledRatio > 0.1;
     },
 
     parseTxtContent(content, fileName) {
@@ -45,62 +232,336 @@ const Parser = {
     },
 
     extractChapters(content) {
-        const chapterPatterns = [
-            /^\s*第\s*([一二三四五六七八九十百千万零\d]+)\s*[章节回]\s*.+$/gm,
-            /^\s*Chapter\s*\d+.*$/gim,
-            /^\s*[一二三四五六七八九十百千万]+\s*[、.\s].+$/gm,
-            /^\s*\d+\s*[、.\s].+$/gm
-        ];
-
-        let chapterMatches = [];
+        const lines = content.split('\n');
+        const chapterCandidates = [];
         
-        for (const pattern of chapterPatterns) {
-            const matches = this.findChapterMatches(content, pattern);
-            if (matches.length > chapterMatches.length) {
-                chapterMatches = matches;
+        for (let lineNum = 0; lineNum < lines.length; lineNum++) {
+            const line = lines[lineNum];
+            const trimmed = line.trim();
+            
+            if (trimmed.length === 0) continue;
+            
+            const candidate = this.checkChapterLine(trimmed, line, lineNum, lines);
+            if (candidate) {
+                chapterCandidates.push(candidate);
             }
         }
-
-        if (chapterMatches.length === 0) {
+        
+        const filteredCandidates = this.filterChapterCandidates(chapterCandidates, content);
+        
+        if (filteredCandidates.length === 0) {
             return [{
                 index: 0,
                 title: '正文',
                 content: content
             }];
         }
-
+        
+        this.mergeConsecutiveChapters(filteredCandidates);
+        
+        this.deduplicateChapterTitles(filteredCandidates);
+        
+        const sortedCandidates = filteredCandidates.sort((a, b) => a.globalIndex - b.globalIndex);
+        
         const chapters = [];
         
-        for (let i = 0; i < chapterMatches.length; i++) {
-            const match = chapterMatches[i];
-            const nextMatch = chapterMatches[i + 1];
+        for (let i = 0; i < sortedCandidates.length; i++) {
+            const candidate = sortedCandidates[i];
+            const nextCandidate = sortedCandidates[i + 1];
             
-            const chapterContent = content.slice(
-                match.index,
-                nextMatch ? nextMatch.index : content.length
-            );
-
+            let chapterContent = '';
+            if (nextCandidate) {
+                chapterContent = content.slice(candidate.globalIndex, nextCandidate.globalIndex);
+            } else {
+                chapterContent = content.slice(candidate.globalIndex);
+            }
+            
             chapters.push({
                 index: i,
-                title: match.title.trim(),
-                content: chapterContent
+                title: candidate.title,
+                content: chapterContent,
+                lineNum: candidate.lineNum
             });
         }
-
-        const beforeFirst = content.slice(0, chapterMatches[0].index).trim();
-        if (beforeFirst.length > 0) {
+        
+        const beforeFirst = content.slice(0, sortedCandidates[0].globalIndex).trim();
+        if (beforeFirst.length > 100) {
             chapters.unshift({
                 index: 0,
                 title: '前言/序章',
-                content: beforeFirst
+                content: beforeFirst,
+                lineNum: 0
             });
             
             chapters.forEach((chapter, index) => {
                 chapter.index = index;
             });
         }
-
+        
+        console.log(`识别到 ${chapters.length} 个章节`);
         return chapters;
+    },
+
+    checkChapterLine(trimmedLine, rawLine, lineNum, allLines) {
+        const lineLength = trimmedLine.length;
+        
+        if (lineLength > 50) {
+            return null;
+        }
+        
+        const prevLine = lineNum > 0 ? allLines[lineNum - 1] : '';
+        const nextLine = lineNum < allLines.length - 1 ? allLines[lineNum + 1] : '';
+        
+        const isIsolatedLine = (prevLine.trim() === '' && nextLine.trim() === '') ||
+                               (prevLine.trim() === '' && nextLine.trim() !== '') ||
+                               (prevLine.trim() !== '' && nextLine.trim() === '');
+        
+        let globalIndex = 0;
+        for (let i = 0; i < lineNum; i++) {
+            globalIndex += allLines[i].length + 1;
+        }
+        const leadingSpaces = rawLine.length - rawLine.trimStart().length;
+        globalIndex += leadingSpaces;
+        
+        const standardPatterns = [
+            {
+                name: '第X章',
+                regex: /^第\s*([零一二两三四五六七八九十百千万\d]+)\s*[章节回部卷集篇]\s*(.*)$/i,
+                weight: 100,
+                formatter: (match) => `第${match[1]}章${match[2] ? ' ' + match[2].trim() : ''}`
+            },
+            {
+                name: 'Chapter',
+                regex: /^Chapter\s*(\d+)[\s\.:：]*\s*(.*)$/i,
+                weight: 90,
+                formatter: (match) => `Chapter ${match[1]}${match[2] ? ' ' + match[2].trim() : ''}`
+            },
+            {
+                name: '第X节',
+                regex: /^第\s*([零一二两三四五六七八九十百千万\d]+)\s*[节]/i,
+                weight: 80,
+                formatter: (match) => match[0]
+            },
+            {
+                name: '数字点标题',
+                regex: /^(\d+)[\.\、\s]+\s*(.+)$/,
+                weight: 60,
+                formatter: (match) => `${match[1]}. ${match[2].trim()}`
+            },
+            {
+                name: '中文数字标号',
+                regex: /^([一二三四五六七八九十百千万]+)[\.\、\s]+\s*(.+)$/,
+                weight: 55,
+                formatter: (match) => `${match[1]}、${match[2].trim()}`
+            },
+            {
+                name: '带括号数字',
+                regex: /^[（(]\s*(\d+)\s*[)）]\s*(.+)$/,
+                weight: 50,
+                formatter: (match) => `(${match[1]}) ${match[2].trim()}`
+            },
+            {
+                name: '带括号中文',
+                regex: /^[（(]\s*([一二三四五六七八九十百千万]+)\s*[)）]\s*(.+)$/,
+                weight: 45,
+                formatter: (match) => `（${match[1]}）${match[2].trim()}`
+            },
+            {
+                name: 'Volume',
+                regex: /^Volume\s*(\d+)[\s\.:：]*\s*(.*)$/i,
+                weight: 70,
+                formatter: (match) => `Volume ${match[1]}${match[2] ? ' ' + match[2].trim() : ''}`
+            },
+            {
+                name: 'Book',
+                regex: /^Book\s*(\d+)[\s\.:：]*\s*(.*)$/i,
+                weight: 65,
+                formatter: (match) => `Book ${match[1]}${match[2] ? ' ' + match[2].trim() : ''}`
+            }
+        ];
+        
+        for (const pattern of standardPatterns) {
+            const match = trimmedLine.match(pattern.regex);
+            if (match) {
+                const title = pattern.formatter(match);
+                if (this.isValidChapterTitle(title)) {
+                    return {
+                        title: title,
+                        lineNum: lineNum,
+                        globalIndex: globalIndex,
+                        weight: pattern.weight,
+                        isStandard: true,
+                        patternName: pattern.name
+                    };
+                }
+            }
+        }
+        
+        if (isIsolatedLine && lineLength >= 2 && lineLength <= 30) {
+            if (!this.isBodyText(trimmedLine)) {
+                return {
+                    title: trimmedLine,
+                    lineNum: lineNum,
+                    globalIndex: globalIndex,
+                    weight: 30,
+                    isStandard: false,
+                    patternName: '孤立行'
+                };
+            }
+        }
+        
+        if (lineLength <= 20) {
+            const possibleTitlePatterns = [
+                /^[序前引结尾附][言语录章记篇]/,
+                /^后记$/,
+                /^附录$/,
+                /^参考资料$/,
+                /^索引$/,
+                /^目录$/,
+                /^楔子$/,
+                /^尾声$/,
+                /^结局$/,
+                /^番外篇*/,
+                /^外传*/
+            ];
+            
+            for (const pattern of possibleTitlePatterns) {
+                if (pattern.test(trimmedLine)) {
+                    return {
+                        title: trimmedLine,
+                        lineNum: lineNum,
+                        globalIndex: globalIndex,
+                        weight: 85,
+                        isStandard: true,
+                        patternName: '特殊章节'
+                    };
+                }
+            }
+        }
+        
+        return null;
+    },
+
+    isValidChapterTitle(title) {
+        const invalidPatterns = [
+            /^\d+$/,
+            /^[a-zA-Z]$/,
+            /^[^\u4e00-\u9fa5a-zA-Z0-9]+$/,
+            /^[、。，．！？；：""''（）【】]+$/,
+            /^[的了是在有这我不为他就和你以们时子如来对上生出会可下也过子能道而事要把还]$/
+        ];
+        
+        for (const pattern of invalidPatterns) {
+            if (pattern.test(title.trim())) {
+                return false;
+            }
+        }
+        
+        return true;
+    },
+
+    isBodyText(text) {
+        const textLength = text.length;
+        
+        if (textLength < 2) return true;
+        
+        if (text.match(/^[a-zA-Z0-9\s]+$/)) {
+            return false;
+        }
+        
+        if (text.match(/[，。！？；：]$/)) {
+            return true;
+        }
+        
+        if (textLength >= 15 && text.match(/^[\u4e00-\u9fa5，。！？、；：""''（）【】\s]+$/)) {
+            return true;
+        }
+        
+        return false;
+    },
+
+    filterChapterCandidates(candidates, content) {
+        if (candidates.length === 0) return [];
+        
+        const standardCandidates = candidates.filter(c => c.isStandard);
+        const nonStandardCandidates = candidates.filter(c => !c.isStandard);
+        
+        console.log(`标准章节候选: ${standardCandidates.length}, 非标准: ${nonStandardCandidates.length}`);
+        
+        if (standardCandidates.length >= 3) {
+            const avgDistance = this.calculateAverageDistance(standardCandidates);
+            console.log(`标准章节平均距离: ${avgDistance}`);
+            
+            const filtered = standardCandidates.filter((c, i) => {
+                if (i === 0) return true;
+                
+                const prev = standardCandidates[i - 1];
+                const distance = c.globalIndex - prev.globalIndex;
+                
+                if (distance < 100) {
+                    return c.weight > prev.weight;
+                }
+                
+                return true;
+            });
+            
+            return filtered;
+        }
+        
+        if (nonStandardCandidates.length >= 2) {
+            const avgDistance = this.calculateAverageDistance(nonStandardCandidates);
+            
+            if (avgDistance > 500) {
+                return nonStandardCandidates;
+            }
+        }
+        
+        return standardCandidates;
+    },
+
+    calculateAverageDistance(candidates) {
+        if (candidates.length < 2) return 0;
+        
+        let totalDistance = 0;
+        for (let i = 1; i < candidates.length; i++) {
+            totalDistance += candidates[i].globalIndex - candidates[i - 1].globalIndex;
+        }
+        
+        return totalDistance / (candidates.length - 1);
+    },
+
+    mergeConsecutiveChapters(candidates) {
+        for (let i = candidates.length - 1; i > 0; i--) {
+            const current = candidates[i];
+            const prev = candidates[i - 1];
+            
+            const distance = current.lineNum - prev.lineNum;
+            
+            if (distance === 1) {
+                if (prev.title.length + current.title.length < 30) {
+                    prev.title = prev.title + ' ' + current.title;
+                    candidates.splice(i, 1);
+                }
+            }
+        }
+    },
+
+    deduplicateChapterTitles(candidates) {
+        const titleMap = new Map();
+        
+        for (let i = candidates.length - 1; i >= 0; i--) {
+            const candidate = candidates[i];
+            
+            if (titleMap.has(candidate.title)) {
+                const existingWeight = titleMap.get(candidate.title);
+                
+                if (candidate.weight <= existingWeight) {
+                    candidates.splice(i, 1);
+                }
+            } else {
+                titleMap.set(candidate.title, candidate.weight);
+            }
+        }
     },
 
     findChapterMatches(content, pattern) {

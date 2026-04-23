@@ -60,6 +60,14 @@ const App = {
             this.showModal('settings-modal');
         });
         
+        document.getElementById('btn-back').addEventListener('click', () => {
+            this.goBack();
+        });
+        
+        document.getElementById('btn-back-library').addEventListener('click', () => {
+            this.goBack();
+        });
+        
         document.getElementById('progress-slider').addEventListener('input', (e) => {
             const progress = parseFloat(e.target.value);
             Reader.goToProgress(progress);
@@ -281,6 +289,11 @@ const App = {
         container.innerHTML = html;
     },
     
+    goBack() {
+        this.switchView('bookshelf');
+        document.getElementById('header').style.display = '';
+    },
+    
     openBook(bookId) {
         const book = Storage.getBook(bookId);
         if (!book) {
@@ -290,8 +303,13 @@ const App = {
         
         this.switchView('reader');
         
+        document.getElementById('reader-title').textContent = book.title || '';
+        
         Reader.loadBook(book).then(() => {
-            document.getElementById('header').style.display = 'none';
+            if (Reader.currentBook && Reader.currentBook.chapters && Reader.currentBook.chapters[Reader.currentChapterIndex]) {
+                document.getElementById('reader-chapter').textContent = 
+                    Reader.currentBook.chapters[Reader.currentChapterIndex].title || '';
+            }
         });
     },
     

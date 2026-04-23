@@ -41,6 +41,8 @@ const Reader = {
         const chapter = this.currentBook.chapters[chapterIndex];
         this.pages = Parser.parseContentToPages(chapter.content, this.settings);
         
+        this.updateReaderHeader(chapter.title);
+        
         if (this.settings.pageMode === 'page') {
             this.renderPages();
         } else {
@@ -51,6 +53,13 @@ const Reader = {
         this.saveProgress();
         
         return true;
+    },
+    
+    updateReaderHeader(chapterTitle) {
+        const chapterElement = document.getElementById('reader-chapter');
+        if (chapterElement) {
+            chapterElement.textContent = chapterTitle || '';
+        }
     },
     
     renderScroll() {

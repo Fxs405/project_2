@@ -31,6 +31,11 @@
         </div>
 
         <div id="reader-view" class="view">
+            <div id="reader-header" class="reader-header">
+                <button id="btn-back" class="btn-icon">← 返回</button>
+                <span id="reader-title" class="reader-title"></span>
+                <span id="reader-chapter" class="reader-chapter"></span>
+            </div>
             <div id="reader-container">
                 <div id="reader-content"></div>
             </div>
@@ -40,10 +45,11 @@
                     <span id="progress-text">0%</span>
                 </div>
                 <div class="control-buttons">
+                    <button id="btn-back-library" class="btn-icon">🏠</button>
                     <button id="btn-prev" class="btn-icon">◀</button>
                     <button id="btn-play" class="btn-icon play-btn">▶️</button>
                     <button id="btn-next" class="btn-icon">▶</button>
-                    <button id="btn-chapters" class="btn-icon">📑 章节</button>
+                    <button id="btn-chapters" class="btn-icon">📑</button>
                     <button id="btn-reader-settings" class="btn-icon">Aa</button>
                 </div>
             </div>

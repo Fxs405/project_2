@@ -215,10 +215,52 @@ body {
     font-size: 12px;
 }
 
+.reader-header {
+    display: flex;
+    align-items: center;
+    padding: 12px 20px;
+    background: var(--bg-primary);
+    border-bottom: 1px solid var(--border);
+    gap: 16px;
+    z-index: 100;
+}
+
+.reader-header .btn-icon {
+    padding: 6px 12px;
+    font-size: 13px;
+}
+
+.reader-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    flex: 0 0 auto;
+    max-width: 30%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reader-chapter {
+    font-size: 14px;
+    color: var(--text-secondary);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 #reader-view {
     padding: 0;
-    height: calc(100vh - 80px);
+    height: 100vh;
     display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    background: var(--bg-primary);
 }
 
 #reader-view.active {
